@@ -1,24 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useOptimistic, useState } from "react";
 import { Check, Flame, RotateCcw, X } from "lucide-react";
+import { deleteHabit, resetWeek, setCompletion } from "@/app/actions";
 import { playPop } from "@/lib/sound";
+import { currentStreak } from "@/lib/streak";
 import type { HabitRow, WeekDay } from "@/lib/types";
 import { ProgressBar } from "./ProgressBar";
 
+type Action =
+  | { type: "set"; id: string; date: string; done: boolean }
+  | { type: "reset" }
+  | { type: "delete"; id: string };
+
+function reduce(state: HabitRow[], action: Action, today: string, week: string[]): HabitRow[] {
+  const withStreak = (h: HabitRow, completions: string[]) => ({
+    ...h,
+    completions,
+    streak: currentStreak(completions, today, week[0], h.prior),
+  });
+  switch (action.type) {
+    case "set":
+      return state.map((h) => {
+        if (h.id !== action.id) return h;
+        const rest = h.completions.filter((k) => k !== action.date);
+        return withStreak(h, action.done ? [...rest, action.date] : rest);
+      });
+    case "reset":
+      return state.map((h) => withStreak(h, h.completions.filter((k) => !week.includes(k))));
+    case "delete":
+      return state.filter((h) => h.id !== action.id);
+  }
+}
+
 const GRID = "grid grid-cols-[minmax(9rem,1fr)_repeat(7,minmax(2.75rem,3.25rem))] gap-1.5 sm:gap-2";
 
-type Props = {
-  habits: HabitRow[];
-  week: WeekDay[];
-  today: string;
-  onSet: (id: string, day: string, done: boolean) => void;
-  onReset: () => void;
-  onDelete: (id: string) => void;
-};
-
-export function HabitBoard({ habits: rows, week, today, onSet, onReset, onDelete }: Props) {
-  // The most recently stamped cell; only it animates (so saved checks don't all stamp on load).
+export function HabitBoard({ habits, week, today }: { habits: HabitRow[]; week: WeekDay[]; today: string }) {
+  const weekKeys = week.map((d) => d.key);
+  const [rows, apply] = useOptimistic(habits, (s: HabitRow[], a: Action) => reduce(s, a, today, weekKeys));
+  // The most recently stamped cell; only it animates (so SSR'd checks don't all stamp on load).
   const [stamped, setStamped] = useState<string | null>(null);
 
   const doneToday = rows.filter((h) => h.completions.includes(today)).length;
@@ -26,17 +46,26 @@ export function HabitBoard({ habits: rows, week, today, onSet, onReset, onDelete
   function toggle(id: string, date: string, wasDone: boolean) {
     playPop(!wasDone);
     setStamped(wasDone ? null : `${id}:${date}`);
-    onSet(id, date, !wasDone);
+    startTransition(async () => {
+      apply({ type: "set", id, date, done: !wasDone });
+      await setCompletion(id, date, !wasDone);
+    });
   }
 
   function reset() {
     if (!confirm("Clear every check for this week? Older history (and streaks before Monday) stay.")) return;
-    onReset();
+    startTransition(async () => {
+      apply({ type: "reset" });
+      await resetWeek();
+    });
   }
 
   function remove(h: HabitRow) {
     if (!confirm(`Remove “${h.name}” and its history?`)) return;
-    onDelete(h.id);
+    startTransition(async () => {
+      apply({ type: "delete", id: h.id });
+      await deleteHabit(h.id);
+    });
   }
 
   return (

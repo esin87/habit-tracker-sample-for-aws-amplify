@@ -4,7 +4,7 @@ export type HabitRow = {
   emoji: string;
   /** Completed days in the current week, as YYYY-MM-DD keys. */
   completions: string[];
-  /** Streak length ending the day before this week's Monday. */
+  /** Streak length ending the day before this week's Monday (from the database). */
   prior: number;
   streak: number;
 };
