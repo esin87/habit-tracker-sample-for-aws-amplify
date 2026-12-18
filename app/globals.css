@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --color-paper: #faf7f2;
+  --color-ink: #18181b;
+  --font-display: "Georgia", "Iowan Old Style", "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "Menlo", "Courier New", monospace;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --animate-stamp: stamp 280ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  @keyframes stamp {
+    0% { transform: scale(1.9) rotate(-14deg); opacity: 0; }
+    55% { transform: scale(0.86) rotate(4deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-paper);
+  /* faint dot-grid planner paper */
+  background-image: radial-gradient(rgb(24 24 27 / 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--color-ink);
+}
+
+.hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(24 24 27 / 0.07) 0 2px,
+    transparent 2px 7px
+  );
 }
