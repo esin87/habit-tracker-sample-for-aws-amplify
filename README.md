@@ -19,6 +19,10 @@ aws amplifygen3 local run
 
 `local run` starts the backend and the dev server, and prints the address to open.
 
+## Email verification
+
+New accounts have to verify their email address before they can sign in. `amplify.jsonc` turns this on with `requireEmailVerification`. When you run the app locally, the verification email lands in Mailpit, at the address `local run` prints. Deployed backends send it from a shared Amplify address.
+
 ## Deploy it
 
 ```bash
