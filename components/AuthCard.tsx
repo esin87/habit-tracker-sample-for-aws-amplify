@@ -12,11 +12,16 @@ const MESSAGES: Record<string, string> = {
   INVALID_EMAIL: "That doesn't look like an email address.",
 };
 
+const UNVERIFIED = "EMAIL_NOT_VERIFIED";
+
 export function AuthCard() {
   const router = useRouter();
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set to the address we emailed a verification link to.
+  const [pending, setPending] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,21 +32,77 @@ export function AuthCard() {
 
     setBusy(true);
     setError(null);
-    const { error } =
+    const { data, error } =
       mode === "signIn"
         ? await backend().auth.signIn.email({ email, password })
-        : await backend().auth.signUp.email({ email, password, name: name || email.split("@")[0] });
+        : await backend().auth.signUp.email({
+            email,
+            password,
+            name: name || email.split("@")[0],
+            callbackURL: window.location.origin, // the verification link brings people back here
+          });
+    if (error?.code === UNVERIFIED) {
+      // Amplify already sent a fresh link when it refused this sign-in.
+      setPending(email);
+      setBusy(false);
+      return;
+    }
     if (error) {
       console.warn("[auth]", error.code, error.message);
       setError(MESSAGES[error.code ?? ""] ?? "Something went wrong. Please try again.");
       setBusy(false);
       return;
     }
+    if (mode === "signUp" && !data?.session) {
+      // Email verification is on: the account exists, but nobody is signed in yet.
+      setPending(email);
+      setBusy(false);
+      return;
+    }
     router.refresh(); // the server now sees the session cookie and renders the planner
+  }
+
+  async function resend() {
+    if (!pending) return;
+    setResent(false);
+    await backend().auth.resendVerificationEmail({ email: pending, callbackURL: window.location.origin });
+    setResent(true);
   }
 
   const input =
     "w-full border-2 border-zinc-900 bg-[#FAF7F2] px-3 py-2.5 text-sm outline-none focus:bg-white";
+
+  if (pending) {
+    return (
+      <section className="mx-auto max-w-md border-2 border-zinc-900 bg-white p-6 shadow-[4px_4px_0px_#18181b]">
+        <p className="mb-3 font-display text-xl italic">Check your email.</p>
+        <p className="mb-4 text-sm">
+          We sent a link to <strong>{pending}</strong>. Open it to verify your address, then sign in.
+        </p>
+        {resent && (
+          <p role="status" className="mb-3 text-xs text-zinc-600">
+            Sent again. It can take a minute to arrive.
+          </p>
+        )}
+        <div className="flex gap-3">
+          <button type="button" onClick={resend} className="border-2 border-zinc-900 px-3 py-2 text-xs font-bold uppercase tracking-wider hover:bg-amber-50">
+            Send it again
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPending(null);
+              setMode("signIn");
+              setResent(false);
+            }}
+            className="border-2 border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#FAF7F2]"
+          >
+            Back to sign in
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mx-auto max-w-md border-2 border-zinc-900 bg-white p-6 shadow-[4px_4px_0px_#18181b]">
